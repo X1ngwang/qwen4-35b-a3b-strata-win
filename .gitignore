@@ -1,0 +1,11 @@
+# 引擎与服务日志（运行时生成）
+logs/
+
+# 上游项目参考文件（不属于本仓库）
+proj/
+
+# WorkBuddy 工作区数据
+.workbuddy/
+
+# 旧版 512K 配置已被 256K 三档取代
+profiles/run-q4-512k-win.json
