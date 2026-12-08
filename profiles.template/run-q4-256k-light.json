@@ -48,7 +48,8 @@
     "--adapt-decay",
     "0.90",
     "--aux-cpus",
-    "auto"
+    "auto",
+    "--vision"
   ],
   "gpu": [
     0
@@ -76,5 +77,14 @@
     "family": "qwen4",
     "tap": "block-input"
   },
-  "backend": "cuda"
+  "backend": "cuda",
+  "vision": {
+    "exe": "<STRATA_ENGINE>/strata-vision.exe",
+    "mmproj": "<MODEL_DIR>/mmproj-BF16.gguf",
+    "model": "<MODEL_DIR>/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    "gpu": false,
+    "threads": 8,
+    "max_tokens": 300,
+    "min_tokens": 8
+  }
 }
