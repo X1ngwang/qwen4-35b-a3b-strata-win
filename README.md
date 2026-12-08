@@ -7,24 +7,70 @@
 在 Linux + RTX 4070 Laptop 8 GB 上靠 4 个自编译补丁达成 512K / prefill 1100-1237 / decode 37.5。
 本仓库验证：**官方 0.1.77 已内建其中大部分优化，不需要自编译**，Windows 直接可用。
 
-> **⚠️ 关于路径**：本项目所有地址均为 `X1ngwang` 的电脑地址（如 `C:\Users\X1ngWang\...`、`E:\model\...`）。
-> **请各 AI / 使用者根据本地实际情况修正。** 想自动生成可运行配置，用 `python configure.py`
-> （从 `profiles.template/` 填入真实路径）。`strata-tier.bat` 会自动探测 Strata 安装位置。
+> **⚠️ 关于路径**：仓库里的配置和文档中出现的绝对路径（如 `C:\Users\<你的用户名>\...`、
+> `E:\model\...`）来自原作者的电脑，**请根据本地实际情况修正**。
+> 想自动生成可运行配置，用 `python configure.py`（从 `profiles.template/` 填入真实路径）。
+> `strata-tier.bat` 会自动探测 Strata 安装位置，不需要手改。
 
 ## 实测数据
 
 硬件：RTX 3080 10 GB（sm_86）、i5-12600KF（10C/16T）、32 GB RAM、NVMe。
 
-| 档位 | 显存预留 | 专家槽 | 显存空闲 | prefill | decode | 端口 |
-|---|---|---|---|---|---|---|
-| **max** 全力 | 384 MiB | 2680 | 699 MiB | 2311 tok/s | 112.6 tok/s | 18086 |
-| **mid** 中速 | 1280 MiB | 1880 | 1895 MiB | 2245 tok/s | 82.6 tok/s | 18087 |
-| **light** 轻量 | 2048 MiB | 1600 | 2527 MiB | 2218 tok/s | 76.2 tok/s | 18088 |
+三档 × 3 轮，每轮独立冷读，报告均值 ± 标准差（完整明细见
+[`results/bench-results.md`](results/bench-results.md)）：
+
+| 指标 | max 全力 | mid 中速 | light 轻量 |
+|---|---:|---:|---:|
+| 推理速率（中文） | **65.1** ±12.6 | 53.8 ±7.2 | 45.8 ±7.7 |
+| 推理速率（英文） | **77.1** ±4.3 | 61.3 ±3.4 | 53.6 ±2.3 |
+| code 速率 | **101.3** ±0.9 | 74.3 ±6.0 | 67.0 ±2.1 |
+| 64K prefill | 1939 ±9 | **2525** ±4 | **2528** ±6 |
+| 128K prefill | 1911 ±15 | **2531** ±1 | **2514** ±12 |
+
+三档共用端口 18086，模型名各自独立。档位参数：
+
+| 档位 | `--vram-reserve-mib` | `--expert-cache` | 显存空闲 | 模型名 |
+|---|---:|---:|---:|---|
+| max | 384 | 2700 | ~700 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-MAX` |
+| mid | 1280 | 1900 | ~1820 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-MID` |
+| light | 2048 | 1600 | ~2530 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-LIGHT` |
 
 对照 llama.cpp（同硬件，IQ4 + Q4_1 KV）：prefill ~500、decode 40-45、上下文 128K。
 
 > 短 prompt（<1.5K token）prefill 只有 100-600 tok/s —— 专家冷读的固定开销（约 1.6 s）摊不开。
 > 表中 prefill 是长 prompt 的真实水平。
+
+### 有趣的发现：prefill 和 decode 方向相反
+
+**档位越重，decode 越快，但 prefill 反而越慢。**
+
+- decode 严格递增：max 101.3 > mid 74.3 > light 67.0（code 场景，max 快 51%）
+- prefill 反而递减：mid/light ~2525，max 只有 1939（慢 23%）
+
+原因在于两者走**不同的路径**：
+
+- **decode 靠显存里的专家槽** —— 槽越多命中率越高，所以 max 最快
+- **prefill 靠「专家流式 + CPU 分担」** —— max 把 4.25 GiB 显存给了专家槽，
+  prefill 阶段可借用的临时缓冲只剩 676 MiB；mid/light 分别有 1822 / 2527 MiB 空闲，
+  chunk 处理和 CPU 分担能更充分地并行
+
+引擎日志里三档要流式读取的专家数也能印证（max 7560 个不在卡上，light 8640 个），
+但 light 留出的显存让 prefill 的并行度更高，所以反而更快。
+
+**所以选档不是简单的「越重越好」：**
+
+| 主要用途 | 选哪档 |
+|---|---|
+| 代码生成、长篇输出 | **max**（code 101 vs light 67） |
+| 长文档读入、检索、总结 | **mid**（prefill 和 light 持平，decode 快 11%） |
+| 挂后台 + 玩轻量游戏 | **light** |
+
+mid 在 prefill 上和 light 持平，decode 却快 11% —— 不玩游戏的话 mid 比 light 更划算。
+
+### 另一个坑：max 档需要预热
+
+max 档中文推理标准差 ±12.6（最低约 45，最高 72.3）。前两轮专家缓存还在预热，
+第三轮才稳定。**用 max 跑 agent 前先空跑一两轮**，否则第一轮会明显偏慢。
 
 ## 使用
 
@@ -35,10 +81,13 @@ strata-tier.bat light    :: 轻量：可同时玩明日方舟等轻量游戏
 strata-tier.bat stop     :: 停止
 ```
 
-切换档位会自动先停旧实例（显存独占，不能共存）。
+切换档位会自动先停旧实例（显存独占，不能共存）。双击桌面快捷方式也一样。
 
-**网页界面**：启动后浏览器打开 `http://127.0.0.1:<端口>/`
-**API**：`http://127.0.0.1:<端口>/v1`（OpenAI 兼容 `/v1/chat/completions`，也支持 Anthropic `/v1/messages`）
+**网页界面**：启动后浏览器打开 `http://127.0.0.1:18086/`
+**API**：`http://127.0.0.1:18086/v1`（OpenAI 兼容 `/v1/chat/completions`，也支持 Anthropic `/v1/messages`）
+
+三档共用 18086 端口，所以客户端（Harness 等）里只需要配**一个服务商**，
+换档后只改模型名即可。
 
 ## 重要：Strata 与 llama.cpp 的显存行为不同
 
