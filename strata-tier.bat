@@ -25,11 +25,10 @@ set "PROFILES=%ROOT%\profiles"
 if "%~1"=="" goto :usage
 if /I "%~1"=="stop" goto :stop
 
+rem All three tiers share ONE port and ONE model name, so clients
+rem (Harness etc.) see a single provider instead of three.
 set "NAME=%~1"
 set "PORT=18086"
-if /I "%NAME%"=="mid"   set "PORT=18087"
-if /I "%NAME%"=="light" set "PORT=18088"
-if /I "%NAME%"=="max"   set "PORT=18086"
 
 set "CFG=%PROFILES%\run-q4-256k-%NAME%.json"
 if not exist "%CFG%" (
@@ -39,27 +38,41 @@ if not exist "%CFG%" (
 )
 
 echo [1/2] stopping any running model ...
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'strata.exe' -or ($_.Name -eq 'python.exe' -and $_.CommandLine -match 'server.py') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
-timeout /t 6 /nobreak >nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'strata.exe' -or ($_.Name -eq 'python.exe' -and $_.CommandLine -match 'server.py') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+ping -n 7 127.0.0.1 >nul
 
 echo [2/2] starting profile "%NAME%" on port %PORT% ...
 echo       first minute loads experts into RAM; the PC may stutter - normal.
+echo       URL when ready: http://127.0.0.1:%PORT%/
+echo.
 "%T%\python\python.exe" -u "%T%\serve\server.py" --engine strata --config "%CFG%" --host 127.0.0.1 --port %PORT%
-goto :eof
+echo.
+echo [the model stopped - this window can be closed]
+exit /b 0
 
 :stop
 echo stopping ...
-powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'strata.exe' -or ($_.Name -eq 'python.exe' -and $_.CommandLine -match 'server.py') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
-echo stopped.
-goto :eof
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'strata.exe' -or ($_.Name -eq 'python.exe' -and $_.CommandLine -match 'server.py') }; if ($p) { $p | ForEach-Object { Write-Output ('  killing pid ' + $_.ProcessId + ' ' + $_.Name); Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } } else { Write-Output '  (nothing was running)' }"
+ping -n 6 127.0.0.1 >nul
+echo.
+powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+  "$left = Get-Process -Name strata -ErrorAction SilentlyContinue; if ($left) { Write-Output '  [!] STILL RUNNING:'; $left | ForEach-Object { Write-Output ('      pid ' + $_.Id) } } else { Write-Output '  [ok] stopped, no strata process left' }"
+echo.
+echo done.
+exit /b 0
 
 :usage
 echo.
 echo   Usage:  strata-tier.bat ^<max^|mid^|light^|stop^>
 echo.
-echo     max    port 18086  all VRAM to the model
-echo     mid    port 18087  desktop + browser + remote desktop
-echo     light  port 18088  leaves room for light games
-echo     stop              stop the model
+echo     max    all VRAM to the model
+echo     mid    desktop + browser + remote desktop
+echo     light  leaves room for light games
+echo     stop   stop the model
+echo.
+echo   All tiers listen on port 18086 with model name
+echo   Qwen4-35B-A3B-UD-IQ4_XS-256K  (one provider in your client).
 echo.
 exit /b 1
