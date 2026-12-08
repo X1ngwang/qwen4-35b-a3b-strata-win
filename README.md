@@ -125,6 +125,41 @@ ready: http://127.0.0.1:18086/v1  (... context 262144 tokens, images on)
 且实测对推理速率几乎无影响（见「实测数据」末尾的 A/B）。代价是多占约 1 GB 内存。
 想用 GPU 编码（更快但占约 1 GB 显存），改成 `"gpu": true` 并相应加大 `--vram-reserve-mib`。
 
+### ⚠️ 警告：prompt 里有图片会让整个 prefill 降级 2.7 倍
+
+**图片本身只有几十个 token，但它会让整个 prompt 关掉 `layer-major` 加速路径。**
+
+实测（mid 档，34K token 的 agent 上下文）：
+
+| prompt 类型 | layer-major | prefill |
+|---|---|---:|
+| 纯文本 | **on** | **~1800 tok/s** |
+| 含 1 张图（47 token） | **off** | **~670 tok/s** |
+
+引擎日志：
+
+```
+# 纯文本 —— layer-major 正常工作
+strata prefill: layer-major (layers 0..40): 89628 tokens in 15 super-chunk(s) of up to 6144 ...
+
+# 含图片 —— 整条路径降级
+strata prefill: layer-major off for this prompt: an image prompt
+strata prefill: layer-major still off, 16 long prompts in a row (now: an image prompt)
+```
+
+**注意 `still off, 16 long prompts in a row`** —— 这个状态有记忆性：
+一旦某个 prompt 带过图片，**后面连续 16 个长 prompt 都会保持关闭**，
+即使它们本身不含图片。
+
+原因：`layer-major` 按「层」组织 prefill（一次处理多层），而图片嵌入的形状与文本不同，
+无法塞进这个批次结构。引擎选择整条关闭，而不是只对图片那几十个 token 特殊处理。
+
+**实用结论**：代价是全额的，不是按图片大小计的。283×57 的小截图和 4K 大图
+造成的降级完全一样。如果你的 agent 任务不需要看图，**在客户端侧不要发送图片**，
+prefill 能从 670 回到 1800，**快 2.7 倍**。
+
+（基准测试数据都是纯文本测的，所以表里的 prefill 数字不受影响。）
+
 ## 重要：Strata 与 llama.cpp 的显存行为不同
 
 Strata **不会**像 llama.cpp 那样在显存溢出时卸载 MoE 到内存、以降速换运行。它的显存是
