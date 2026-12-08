@@ -25,8 +25,8 @@
 | RAM | 32 GB（tuning 时会吃到只剩 3.8 GB，非常卡） |
 | OS | Windows 10 专业版 64 位 |
 | E 盘 | 733 GB，剩约 179 GB |
-| Strata Terminal | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\`（strata 0.2.29 / build 0.1.77） |
-| Strata 引擎 | `C:\Users\X1ngWang\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\strata.exe` |
+| Strata Terminal | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\`（strata 0.2.29 / build 0.1.77） |
+| Strata 引擎 | `C:\Users\<你的用户名>\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\strata.exe` |
 | 关键 | **官方 0.1.77 引擎已合并项目用的大部分参数**（见第 5 节验证），无需自编译 |
 | llama-server | 已停（WorkBuddy 已切云端），显存空闲，Strata 可独占 |
 
@@ -121,7 +121,7 @@
 ```
 python -u "$STRATA_ROOT/terminal/serve/server.py" --engine strata --config "$config" --host "$host" --port "$port"
 ```
-**这个 `serve/server.py` 我们本地就有**：`C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\serve\server.py`
+**这个 `serve/server.py` 我们本地就有**：`C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\serve\server.py`
 → 所以 Windows 上可以直接调用，不需要 WSL，只要把 profile JSON 里的路径改成 Windows 路径。
 
 ### 3.3 项目实测数据（4070 Laptop 8GB，作为目标参考）
@@ -171,7 +171,7 @@ python -u "$STRATA_ROOT/terminal/serve/server.py" --engine strata --config "$con
 
 ### 6.2 写 Windows 版 profile JSON
 基于 3.1 的原文，做这些修改：
-- `exe` → `C:\\Users\\X1ngWang\\AppData\\Local\\Strata\\components\\shapes\\q4_lite\\engine\\0.1.77-windows-x86_64-cuda\\strata.exe`
+- `exe` → `C:\\Users\\<你的用户名>\\AppData\\Local\\Strata\\components\\shapes\\q4_lite\\engine\\0.1.77-windows-x86_64-cuda\\strata.exe`
 - `@MODEL_ROOT@` → `E:\\model\\-Qwen4str\\models\\qwen4-35b-a3b`
 - `pack` → 实际的 `packs\qwen4-35b-a3b-ud-iq4_xs`
 - `native` → 实际的 `trunk40-UD-IQ4_XS.gguf`
@@ -185,9 +185,9 @@ python -u "$STRATA_ROOT/terminal/serve/server.py" --engine strata --config "$con
 
 ### 6.3 直接启动引擎（绕过客户端 tuning）
 ```powershell
-$env:PYTHONPATH = "C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77"
-& "C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\python\python.exe" `
-  -u "C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\serve\server.py" `
+$env:PYTHONPATH = "C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77"
+& "C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\python\python.exe" `
+  -u "C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\serve\server.py" `
   --engine strata --config "<6.2 生成的 profile 路径>" --host 127.0.0.1 --port 18086
 ```
 先加 `--plan` 或看 server.py 是否有 dry-run 选项验证配置。
@@ -214,8 +214,8 @@ $env:PYTHONPATH = "C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77"
 | 会话记录（前一版） | `E:\stratra\STRATA_QWEN4_SESSION.md` |
 | 工作日志 | `E:\stratra\.workbuddy\memory\2026-12-08.md` |
 | 桌面启动 bat（当前仍是 Strata 客户端版，含 tune skip 改法） | `E:\新建文件夹 (2)\启动Strata-Qwen4.bat` |
-| Strata tools | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\tools\` |
-| Strata serve | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\serve\server.py` |
+| Strata tools | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\tools\` |
+| Strata serve | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\serve\server.py` |
 | 原始 GGUF | `E:\model\qwen4-35B-A3B\` |
 | 预处理产物（手工版） | `E:\model\qwen4-35B-A3B\prepared\` |
 | Strata 模型目录 | `E:\model\-Qwen4str\models\qwen4-35b-a3b\` |
