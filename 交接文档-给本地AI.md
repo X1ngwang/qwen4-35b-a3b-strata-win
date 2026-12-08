@@ -53,14 +53,14 @@ E:\stratra\strata-tier.bat stop     :: 停止
 **启动要等 60-90 秒**，期间机器会卡（引擎在把专家读进内存），这是正常的，别以为失败了。
 看到这行才算好：
 ```
-ready: http://127.0.0.1:18088/v1  (OpenAI: /v1/chat/completions, ...)
+ready: http://127.0.0.1:18086/v1  (OpenAI: /v1/chat/completions, ...)
 ```
 
 ### 确认服务活着
 
 ```bash
 nvidia-smi --query-gpu=memory.used --format=csv,noheader
-curl -s --noproxy '*' http://127.0.0.1:18088/v1/models
+curl -s --noproxy '*' http://127.0.0.1:18086/v1/models
 ```
 
 ### 端口对应表
@@ -68,8 +68,8 @@ curl -s --noproxy '*' http://127.0.0.1:18088/v1/models
 | 档位 | 端口 | 显存空闲 | prefill | decode |
 |---|---|---|---|---|
 | max | 18086 | 699 MiB | 2311 | 112.6 |
-| mid | 18087 | 1895 MiB | 2245 | 82.6 |
-| light | 18088 | 2527 MiB | 2218 | 76.2 |
+| mid | 18086 | 1895 MiB | 2245 | 82.6 |
+| light | 18086 | 2527 MiB | 2218 | 76.2 |
 
 ---
 
@@ -198,8 +198,8 @@ grep "free with everything" E:/stratra/logs/engine-<档位>.log | tail -1
 | 服务标准输出 | `E:\stratra\logs\<档位>-stdout.log` |
 | 模型文件 | `E:\model\-Qwen4str\models\qwen4-35b-a3b\` |
 | 运行包 | `E:\model\-Qwen4str\packs\qwen4-35b-a3b-ud-iq4_xs\` |
-| Strata 安装 | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\` |
-| 引擎二进制 | `C:\Users\X1ngWang\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\strata.exe` |
+| Strata 安装 | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\` |
+| 引擎二进制 | `C:\Users\<你的用户名>\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\strata.exe` |
 | 原理与数据 | `E:\stratra\README.md` |
 | 接入指南 | `E:\stratra\接入指南.md` |
 
@@ -219,9 +219,9 @@ grep "free with everything" E:/stratra/logs/engine-<档位>.log | tail -1
 
 ## 9. GitHub
 
-仓库：`https://github.com/X1ngwang030/qwen4-35b-a3b-strata-win`（私有）
+仓库：`https://github.com/<你的账号>/qwen4-35b-a3b-strata-win`（私有）
 
 **注意：git push 走代理经常 502**，当时是用 GitHub API 逐文件上传的。
 如果你要推送，遇到 502 就改用 API，或让用户检查代理。
 
-账号实际是 `X1ngwang`（从 Windows 凭据管理器读到的），不是 `X1ngwang030`。
+账号实际是 `<你的账号>`（从 Windows 凭据管理器读到的），不是 `<你的账号>`。
