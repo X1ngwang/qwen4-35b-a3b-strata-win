@@ -29,10 +29,13 @@ import time
 import urllib.error
 import urllib.request
 
+# All three tiers share ONE port, so a client sees a single provider.
+# Model names stay distinct per tier.
+PORT = 18086
 TIERS = {
-    "max":   (18086, "Qwen4-35B-A3B-UD-IQ4_XS-256K-MAX"),
-    "mid":   (18087, "Qwen4-35B-A3B-UD-IQ4_XS-256K-MID"),
-    "light": (18088, "Qwen4-35B-A3B-UD-IQ4_XS-256K-LIGHT"),
+    "max":   (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-256K-MAX"),
+    "mid":   (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-256K-MID"),
+    "light": (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-256K-LIGHT"),
 }
 
 # 合成语料：重复同一段技术文本，token 数大致线性，可复现
@@ -58,14 +61,18 @@ def no_proxy():
 
 
 def detect_port():
-    """探测哪个档位在跑。"""
-    for tier, (port, _) in TIERS.items():
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=3):
-                return tier, port
-        except Exception:
-            continue
-    return None, None
+    """探测服务是否在跑，并从模型名推断当前档位。"""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/v1/models", timeout=3) as r:
+            data = json.load(r)
+    except Exception:
+        return None, None
+    for m in data.get("data", []):
+        mid = (m.get("id") or "").upper()
+        for tier in TIERS:
+            if mid.endswith("-" + tier.upper()):
+                return tier, PORT
+    return "unknown", PORT
 
 
 def gpu_info():
@@ -199,25 +206,23 @@ def main():
     no_proxy()
 
     # 解析档位 / 端口 / 模型名
+    port = args.port or PORT
     if args.tier:
         tier = args.tier
-        port, model = TIERS[tier]
-    elif args.port:
-        port = args.port
-        tier = next((t for t, (p, _) in TIERS.items() if p == port), "custom")
-        model = next((m for _, (p, m) in TIERS.items() if p == port), None)
-        if not model:
+        model = TIERS[tier][1]
+    else:
+        tier, _ = detect_port()
+        if not tier:
+            sys.exit("[!] 没有探测到运行中的 Strata 服务。\n"
+                     "    先启动：strata-tier.bat mid")
+        if tier == "unknown":
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=5) as r:
                     model = json.load(r)["data"][0]["id"]
             except Exception:
                 sys.exit(f"[!] 无法从端口 {port} 读取模型名")
-    else:
-        tier, port = detect_port()
-        if not port:
-            sys.exit("[!] 没有探测到运行中的 Strata 服务。\n"
-                     "    先启动：E:\\stratra\\strata-tier.bat mid")
-        model = TIERS[tier][1]
+        else:
+            model = TIERS[tier][1]
 
     # 选择档位
     if args.sizes:
