@@ -40,6 +40,12 @@
 > 短 prompt（<1.5K token）prefill 只有 100-600 tok/s —— 专家冷读的固定开销（约 1.6 s）摊不开。
 > 表中 prefill 是长 prompt 的真实水平。
 
+> **⚠️ 上表测速均为未加载视觉模块时的速率。** 加载视觉模块后对各速率**几乎无影响** ——
+> 实测 light 档 A/B（视觉开 vs 关，同条件各 1 轮）：推理中 35.3 vs 32.9、推理英 45.9 vs 44.8、
+> code 64.8 vs 62.8、64K prefill 2297 vs 2383、128K prefill 2373 vs 2393，差异都在 ±7% 内
+> 且方向不一致，属单轮测量噪声。原因是视觉用 CPU 读取器（`vision.gpu: false`），不占显存，
+> 编码进程只在有图片时才工作。代价是**多占约 1 GB 内存**，32 GB 机器上需要留意。
+
 ### 有趣的发现：prefill 和 decode 方向相反
 
 **档位越重，decode 越快，但 prefill 反而越慢。**
@@ -88,6 +94,36 @@ strata-tier.bat stop     :: 停止
 
 三档共用 18086 端口，所以客户端（Harness 等）里只需要配**一个服务商**，
 换档后只改模型名即可。
+
+## 视觉模块（看图）
+
+三档预设都启用了视觉，用 `mmproj-BF16.gguf`（902 MB）做图像编码。
+
+配置里需要两样 —— `vision` 段 + 引擎参数 `--vision`（缺了 `--vision` 会报
+`400 this server was started without the vision encoder`）：
+
+```json
+"vision": {
+  "exe":    "<STRATA_ENGINE>/strata-vision.exe",
+  "mmproj": "<MODEL_DIR>/mmproj-BF16.gguf",
+  "model":  "<MODEL_DIR>/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+  "gpu":    false,
+  "threads": 8,
+  "max_tokens": 300,
+  "min_tokens": 8
+}
+```
+
+`model` 字段要指向**主权重 shard1**，不是 trunk40 —— 编码器用它取词表和架构信息。
+
+启动日志出现 `images on` 才算成功：
+```
+ready: http://127.0.0.1:18086/v1  (... context 262144 tokens, images on)
+```
+
+**`gpu: false` 是刻意的**：CPU 读取器不占显存，对 10 GB 卡友好，
+且实测对推理速率几乎无影响（见「实测数据」末尾的 A/B）。代价是多占约 1 GB 内存。
+想用 GPU 编码（更快但占约 1 GB 显存），改成 `"gpu": true` 并相应加大 `--vram-reserve-mib`。
 
 ## 重要：Strata 与 llama.cpp 的显存行为不同
 
