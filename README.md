@@ -184,8 +184,6 @@ profiles/run-q4-256k-{max,mid,light}.json   三档引擎配置
 strata-tier.bat                              档位切换器
 launch-{max,mid,light,stop}.bat              桌面入口
 icons/{max,mid,light}.ico                    桌面图标
-STRATA_QWEN4_HANDOFF.md                      前序交接（部分结论已被本仓库修正）
-STRATA_QWEN4_SESSION.md                      前序会话记录
 ```
 
 ## 权重准备
