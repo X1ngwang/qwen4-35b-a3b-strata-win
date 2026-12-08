@@ -7,6 +7,10 @@
 在 Linux + RTX 4070 Laptop 8 GB 上靠 4 个自编译补丁达成 512K / prefill 1100-1237 / decode 37.5。
 本仓库验证：**官方 0.1.77 已内建其中大部分优化，不需要自编译**，Windows 直接可用。
 
+> **⚠️ 关于路径**：本项目所有地址均为 `X1ngwang` 的电脑地址（如 `C:\Users\X1ngWang\...`、`E:\model\...`）。
+> **请各 AI / 使用者根据本地实际情况修正。** 想自动生成可运行配置，用 `python configure.py`
+> （从 `profiles.template/` 填入真实路径）。`strata-tier.bat` 会自动探测 Strata 安装位置。
+
 ## 实测数据
 
 硬件：RTX 3080 10 GB（sm_86）、i5-12600KF（10C/16T）、32 GB RAM、NVMe。
