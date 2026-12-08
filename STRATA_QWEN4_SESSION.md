@@ -19,12 +19,12 @@
 
 ## 二、Strata 安装位置与版本
 
-- **Terminal**：`C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\`
+- **Terminal**：`C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\`
   - 入口：`bin\strata.cmd`（已加入用户 PATH，重开终端生效）
   - 版本：strata 0.2.29（build 0.1.77，python 3.12.15 内置）
   - 自带 vendored gguf-py：`third_party\strata-gguf-py\`
   - 自带 tools：`tools\`（split/pack/mtp_fetch/mtp_pack/mtp_rt 等）
-- **引擎**：`C:\Users\X1ngWang\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\`
+- **引擎**：`C:\Users\<你的用户名>\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\`
   - strata.exe（243 MB）、strata-q4-lite.exe（387 MB）、strata-vision.exe（1.2 MB）
   - CUDA 13，支持 sm_75/86/89/120，最低驱动 580.65
   - engine-component.json 有 ed25519 签名
@@ -155,15 +155,15 @@ strata launch --family qwen4-35b-a3b --model UD-IQ4_XS ^
 
 | 用途 | 路径 |
 |---|---|
-| Strata terminal | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\` |
-| Strata 引擎 | `C:\Users\X1ngWang\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\` |
+| Strata terminal | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\` |
+| Strata 引擎 | `C:\Users\<你的用户名>\AppData\Local\Strata\components\shapes\q4_lite\engine\0.1.77-windows-x86_64-cuda\` |
 | 原始 GGUF | `E:\model\qwen4-35B-A3B\` |
 | 预处理产物 | `E:\model\qwen4-35B-A3B\prepared\` |
 | Strata data-dir | `E:\model\-Qwen4str\` |
 | 桌面 bat | `E:\新建文件夹 (2)\启动Strata-Qwen4.bat` |
 | 工作日志 | `E:\stratra\.workbuddy\memory\2026-12-08.md` |
-| Strata 工具 | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\tools\` |
-| Strata 文档 | `C:\Users\X1ngWang\AppData\Local\Strata\terminal\0.1.77\docs\TERMINAL_LAUNCH.md` |
+| Strata 工具 | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\tools\` |
+| Strata 文档 | `C:\Users\<你的用户名>\AppData\Local\Strata\terminal\0.1.77\docs\TERMINAL_LAUNCH.md` |
 
 ---
 
