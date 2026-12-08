@@ -1,0 +1,134 @@
+# Qwen4-35B-A3B on Windows · RTX 3080 10 GB · 三档预设
+
+在 **纯 Windows**（无 WSL）上用官方 [Strata](https://github.com/Niko1221/Strata) 0.1.77 引擎跑
+`Qwen4-35B-A3B-UD-IQ4_XS`，256K 上下文 + DFlash2 投机解码。
+
+目标项目 [qwen4-35b-a3b-strata-4070laptop](https://github.com/Sisyphbaous-DT-Project/qwen4-35b-a3b-strata-4070laptop)
+在 Linux + RTX 4070 Laptop 8 GB 上靠 4 个自编译补丁达成 512K / prefill 1100-1237 / decode 37.5。
+本仓库验证：**官方 0.1.77 已内建其中大部分优化，不需要自编译**，Windows 直接可用。
+
+## 实测数据
+
+硬件：RTX 3080 10 GB（sm_86）、i5-12600KF（10C/16T）、32 GB RAM、NVMe。
+
+| 档位 | 显存预留 | 专家槽 | 显存空闲 | prefill | decode | 端口 |
+|---|---|---|---|---|---|---|
+| **max** 全力 | 384 MiB | 2680 | 699 MiB | 2311 tok/s | 112.6 tok/s | 18086 |
+| **mid** 中速 | 1280 MiB | 1880 | 1895 MiB | 2245 tok/s | 82.6 tok/s | 18087 |
+| **light** 轻量 | 2048 MiB | 1600 | 2527 MiB | 2218 tok/s | 76.2 tok/s | 18088 |
+
+对照 llama.cpp（同硬件，IQ4 + Q4_1 KV）：prefill ~500、decode 40-45、上下文 128K。
+
+> 短 prompt（<1.5K token）prefill 只有 100-600 tok/s —— 专家冷读的固定开销（约 1.6 s）摊不开。
+> 表中 prefill 是长 prompt 的真实水平。
+
+## 使用
+
+```bat
+strata-tier.bat max      :: 全力：显存全给模型
+strata-tier.bat mid      :: 中速：桌面 + 浏览器 + 向日葵远控
+strata-tier.bat light    :: 轻量：可同时玩明日方舟等轻量游戏
+strata-tier.bat stop     :: 停止
+```
+
+切换档位会自动先停旧实例（显存独占，不能共存）。
+
+**网页界面**：启动后浏览器打开 `http://127.0.0.1:<端口>/`
+**API**：`http://127.0.0.1:<端口>/v1`（OpenAI 兼容 `/v1/chat/completions`，也支持 Anthropic `/v1/messages`）
+
+## 重要：Strata 与 llama.cpp 的显存行为不同
+
+Strata **不会**像 llama.cpp 那样在显存溢出时卸载 MoE 到内存、以降速换运行。它的显存是
+**启动时一次性规划**的固定专家槽 + 固定 KV 容量，运行中不重新分配；显存被抢就直接
+`the GPU ran out of memory` 退出。唯一兜底是启动期失败时去掉 DFlash2 重启一次。
+
+当前是 resident RAM 模式，`--vram-elastic`（请求间隙动态归还显存）对它无效 —— 引擎明确说
+这种模式下缓存不能收缩。
+
+→ 所以 `--vram-reserve-mib` 必须给够，且**只在启动时生效**。想玩更重的游戏得先停模型。
+
+## 为什么 256K 而不是 512K
+
+- 256K（262144）正好是模型的训练上下文长度，无需 rope 缩放，质量比 512K 更好
+  （512K 会触发引擎警告：超出训练长度且无 rope scaling，位置编码会旋转到模型没见过的角度）
+- pinned KV 从 5.16 GiB 降到约 2.6 GiB，省下的内存给 `--resident-budget-gib`（6.64 → 9 GiB），
+  专家命中率上升 → **decode 从 37.6 提到 112.6 tok/s**
+
+## 关键结论（省得后人重复踩）
+
+### 官方引擎已内建项目的大部分补丁
+
+项目靠 4 个自编译补丁。用 `grep -a -c "VAR" strata.exe` 逐个核对官方 0.1.77：
+
+| 已内建 | 缺失 |
+|---|---|
+| `STRATA_PF_FUSED_*`、`STRATA_KQ512_MIN`、`STRATA_KV_STAGE_OWN`、`STRATA_DF2_ATTN`、`STRATA_AUX_STAGER`、`STRATA_PLE_COPY_STREAM` | `STRATA_STAGER_CPUS`（用官方 `--aux-cpus auto` 替代）、`STRATA_QSA_STAGE_REUSE`、`STRATA_NO_ARENA_THP`（Linux THP，Windows 无关） |
+
+缺的都不影响主路径。
+
+### 项目 profile 的 21 个参数官方全部支持
+
+`--vram-reserve-mib`、`--resident-budget-gib`、`--adapt-decay` 是 **serve 模式专属**参数，
+`strata.exe --help` 只列 generate 模式所以看不到，容易误判为"不支持"。引擎二进制里都在。
+
+### `--draft-conf` 按专家槽数自动分档
+
+官方逻辑：≥12000 槽→0.35，≥7500→0.5，≥3000→0.7，否则 0.8。
+项目那个 `0.55` 是 8 GB 卡 1000 槽场景，10 GB 卡要按实际槽数调。
+
+### 项目的 Windows 文档不可用
+
+`integration/q4-windows.md` 只是 WSL 包装器（`qwen4-start.cmd`）。Windows 上的正确做法是直接调
+`serve/server.py --engine strata --config <profile>` —— 项目 `scripts/serve.sh` 的本质就是这个，
+而 `server.py` 在 Strata 安装目录里本来就有。
+
+### server.py 会自动生成 DFlash2 flag
+
+profile 里写 `"drafting": "dflash2"` + `"dflash2": {...}` 段，server.py 自动补
+`--draft dflash2 --draft-fallback none --spec 6 --draft-tap block-input` 和 `--mtp-draft-vocab`。
+不需要手写这些。
+
+## 目录结构
+
+```
+profiles/run-q4-256k-{max,mid,light}.json   三档引擎配置
+strata-tier.bat                              档位切换器
+launch-{max,mid,light,stop}.bat              桌面入口
+icons/{max,mid,light}.ico                    桌面图标
+STRATA_QWEN4_HANDOFF.md                      前序交接（部分结论已被本仓库修正）
+STRATA_QWEN4_SESSION.md                      前序会话记录
+```
+
+## 权重准备
+
+模型文件不放进仓库（约 32 GB）。需要：
+
+| 文件 | 说明 |
+|---|---|
+| `Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf` | 主权重（Unsloth） |
+| `Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf` | PLE/Engram 表（IQ4_NL，所有量化共用，文件名带量化名但字节相同） |
+| `trunk40-UD-IQ4_XS.gguf` | `tools/qwen4_split_gguf.py` 从 shard1 拆出的 40 层主干（剔除 MTP blk.40） |
+| `packs/qwen4-35b-a3b-ud-iq4_xs/` | `tools/iq_pack.py --compat-bf16` 生成的运行包 |
+| `expert-profile-iq4.bin` | 实测热谱，SHA `719c1f94a24abb31675fc58e7212624dfa2b0334be3c1b82a2c101a2b35b78c5` |
+| `dflash2-selector-q4.pack` | DFlash2 草稿包（Q4_0 selector，比 bf16 省 174 MiB） |
+| `draft_vocab.bin` | 草稿词表，官方 `data/draft_vocab.bin` 已含全部 CJK（106299 ids） |
+| `mtp-rt/` | Qwen4 MTP（256 专家/2048/512），从原始 shard1 的 blk.40 提取 |
+
+### 踩坑
+
+- **MTP 拉错源**：`mtp_fetch.py` 默认源是 `Qwen3.8-Flash-Next`（2560/640/512），Qwen4 需要
+  2048/512/256 → 启动报 `experts.txt geometry does not match`。正确做法：
+  `tools/qwen4_mtp_rt.py --gguf shard1 --out mtp-rt --experts native`
+- **`iq_pack.py --gguf` 必须喂 trunk40.gguf**，不能喂原始分片；必须加 `--compat-bf16`
+- **Strata 找的是 `<data-dir>/models/<model>/`**，不是 `<data-dir>/<model>/`，少一层会触发重下
+- **HF 官方源可能返回坏文件**（shard1 SHA 变成 `9ac1d6...`），校验失败转 `.bad` 后无限重下
+- **别用 Strata 客户端的 `--tune`**：会把 32 GB RAM 吃到剩 3.8 GB，且测的是默认参数不是优化参数
+- **页面文件**：引擎警告过 Windows commit limit 偏小，长跑可能 `0xC0000409` 无提示退出。
+  建议把页面文件设为系统托管或 RAM 大小
+
+## 致谢
+
+- [Strata](https://github.com/Niko1221/Strata) 引擎
+- [Unsloth](https://huggingface.co/unsloth) 的 UD-IQ4_XS 量化
+- [Sisyphbaous-DT-Project/qwen4-35b-a3b-strata-4070laptop](https://github.com/Sisyphbaous-DT-Project/qwen4-35b-a3b-strata-4070laptop)
+  的热谱 profile 与调优思路
