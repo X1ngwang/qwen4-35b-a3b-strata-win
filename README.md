@@ -97,6 +97,10 @@ strata-tier.bat stop     :: 停止
 
 ## 视觉模块（看图）
 
+> ⚠️ **已知问题**：prompt 含图片会让**整个 prefill** 降级 2.5–3 倍（`layer-major` 被硬编码关闭）。
+> 详见 [已知问题-图片导致prefill降级.md](已知问题-图片导致prefill降级.md)。
+> 上游已确认是引擎缺口（[#7025](https://github.com/Niko1221/Strata/issues/7025)），目前无解。
+
 三档预设都启用了视觉，用 `mmproj-BF16.gguf`（902 MB）做图像编码。
 
 配置里需要两样 —— `vision` 段 + 引擎参数 `--vision`（缺了 `--vision` 会报
