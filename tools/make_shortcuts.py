@@ -8,6 +8,8 @@ ITEMS = [
     ("Strata-全力档",   r"E:\stratra\launch-max.bat",   r"E:\stratra\icons\max.ico"),
     ("Strata-中速档",   r"E:\stratra\launch-mid.bat",   r"E:\stratra\icons\mid.ico"),
     ("Strata-轻量档",   r"E:\stratra\launch-light.bat", r"E:\stratra\icons\light.ico"),
+    # long 档图标由 tools/make_long_icon.ps1 生成；文件名带版本号是为了让 Explorer 重新加载（旧名会被图标缓存卡住）
+    ("Strata-长上下文档", r"E:\stratra\launch-long.bat", r"E:\stratra\icons\long-512k.ico"),
     ("Strata-停止模型", r"E:\stratra\launch-stop.bat",  r"E:\stratra\icons\stop.ico"),
 ]
 

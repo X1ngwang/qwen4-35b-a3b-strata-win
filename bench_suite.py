@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""三档 × 三轮综合基准测试。
+"""四档 × 三轮综合基准测试。
 
 测四项：
   1. 推理速率   —— 中英混合问答的 decode 速度
@@ -11,7 +11,7 @@
 （不命中 prompt cache），并要求引擎刚启动（专家缓存为空）。
 
 用法:
-    python bench_suite.py                     # 三档各 3 轮，写 results/bench-results.md
+    python bench_suite.py                     # 四档各 3 轮，写 results/bench-results.md
     python bench_suite.py --tiers light       # 只测一档
     python bench_suite.py --rounds 2          # 改轮数
     python bench_suite.py --out results/x.md
@@ -33,8 +33,9 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PORT = 18086
-TIERS = ["max", "mid", "light"]
+TIERS = ["max", "mid", "light", "long"]
 MODEL = {t: f"Qwen4-35B-A3B-UD-IQ4_XS-256K-{t.upper()}" for t in TIERS}
+MODEL["long"] = "Qwen4-35B-A3B-UD-IQ4_XS-512K-LONG"   # long 档是 512K（yarn rope scaling x2）
 
 # ---- 语料 ----
 REASON_ZH = ("请详细解释一下分布式系统中的一致性哈希算法，包括虚拟节点、"
@@ -164,10 +165,10 @@ def fmt(v, nd=1):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="三档 × 三轮综合基准")
+    ap = argparse.ArgumentParser(description="四档 × 三轮综合基准")
     ap.add_argument("--tiers", nargs="+", default=TIERS, choices=TIERS)
     ap.add_argument("--rounds", type=int, default=3)
-    ap.add_argument("--gen", type=int, default=256, help="decode 测试生成 token 数")
+    ap.add_argument("--gen", type=int, default=1024, help="decode 测试生成 token 数（<1000 波动太大）")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "bench-results.md"))
     ap.add_argument("--no-restart", action="store_true",
                     help="不重启引擎（结果会偏热，仅用于快速验证）")
@@ -177,7 +178,7 @@ def main():
     info = sys_info()
 
     print("=" * 76)
-    print("  Qwen4-35B-A3B 三档综合基准  |  Strata 0.1.77 / Windows CUDA")
+    print("  Qwen4-35B-A3B 四档综合基准  |  Strata 0.1.77 / Windows CUDA")
     print("=" * 76)
     print(f"  GPU : {info['gpu']}")
     print(f"  CPU : {info['cpu']}")
@@ -203,7 +204,8 @@ def main():
                 continue
 
         results[tier] = {k: [] for k in ("reason_zh", "reason_en", "code",
-                                         "prefill_64k", "prefill_128k")}
+                                         "prefill_64k", "prefill_128k",
+                                         "decode_128k")}
         detail = []
 
         for rnd in range(1, args.rounds + 1):
@@ -242,13 +244,15 @@ def main():
                   f"({m['prompt_tokens']} tokens, {m['wall']:.1f}s)", flush=True)
             time.sleep(1)
 
-            # 5) 128K prefill
+            # 5) 128K prefill + 长上下文 decode（生成 512 token，decode 才有意义）
             p = prefill_prompt(128000, f"{tier}-128k-{rnd}-{int(time.time())}")
-            m = measure(mid, p, 16, "prefill_128k")
+            m = measure(mid, p, 512, "prefill_128k")
             results[tier]["prefill_128k"].append(m["prefill"])
+            results[tier]["decode_128k"].append(m["decode"])
             detail.append(m)
             print(f"    128K prefill {fmt(m['prefill'],0)} tok/s  "
-                  f"({m['prompt_tokens']} tokens, {m['wall']:.1f}s)", flush=True)
+                  f"({m['prompt_tokens']} tokens, {m['wall']:.1f}s)  "
+                  f"长上下文 decode {fmt(m['decode'])} tok/s", flush=True)
 
         results[tier]["_detail"] = detail
 
@@ -271,6 +275,7 @@ def main():
         ("reason_zh",   "推理速率（中文）", 1),
         ("reason_en",   "推理速率（英文）", 1),
         ("code",        "code 速率",      1),
+        ("decode_128k", "128K 上下文 decode", 1),
         ("prefill_64k", "64K prefill",    0),
         ("prefill_128k","128K prefill",   0),
     ]
@@ -289,24 +294,25 @@ def main():
     # ---- Markdown ----
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     md = []
-    md.append("# Qwen4-35B-A3B 三档综合基准测试\n")
+    md.append("# Qwen4-35B-A3B 综合基准测试\n")
     md.append("官方 Strata 0.1.77 引擎（Windows CUDA），256K 上下文 + DFlash2 投机解码。\n")
     md.append("## 测试环境\n")
     md.append(f"- **GPU**：{info['gpu']}")
     md.append(f"- **CPU**：{info['cpu']}")
     md.append(f"- **RAM**：{info['ram']}")
     md.append("- **模型**：`Qwen4-35B-A3B-UD-IQ4_XS`（Unsloth UD-IQ4_XS）+ IQ4_NL PLE 表")
-    md.append("- **上下文**：256K（模型训练长度，无需 rope 缩放）")
-    md.append("- **KV**：INT8，20480 cells/QSA layer 驻留显存，其余流式到 pinned RAM")
+    md.append("- **上下文**：max/mid/light = 256K（模型训练长度）；long = 512K（`--rope-scaling yarn --rope-scale 2`）")
+    md.append("- **KV**：K8V4（四档统一），20480 cells/QSA layer 驻留显存，其余流式到 pinned RAM")
     md.append(f"- **每档轮数**：{args.rounds}（每轮独立，报告均值 ± 标准差）")
     md.append(f"- **decode 测试生成**：{args.gen} token\n")
 
-    md.append("## 三档配置\n")
-    md.append("| 档位 | `--vram-reserve-mib` | `--expert-cache` | 显存空闲 | 用途 |")
-    md.append("|---|---:|---:|---:|---|")
-    md.append("| **max** | 384 | 2700 | ~700 MiB | 全力压榨 |")
-    md.append("| **mid** | 1280 | 1900 | ~1820 MiB | 桌面 + 浏览器 + 远控 |")
-    md.append("| **light** | 2048 | 1600 | ~2530 MiB | 可同时玩轻量游戏 |\n")
+    md.append("## 四档配置\n")
+    md.append("| 档位 | `--vram-reserve-mib` | `--expert-cache` | `--resident-budget-gib` | `--kv` | 启动后显存空闲 | 用途 |")
+    md.append("|---|---:|---:|---:|---|---:|---|")
+    md.append("| **max** | 384 | 2700（实得 2680） | 13 | k8v4 | 701 MiB | 极限档，只跑模型 |")
+    md.append("| **long** | 1344 | 1680 | 14 | k8v4 | 1650 MiB | 512K 长上下文（yarn ×2） |")
+    md.append("| **mid** | 1280 | 1900（实得 1880） | 14 | k8v4 | 1885 MiB | 日常主力 |")
+    md.append("| **light** | 2048 | 1600 | 14 | k8v4 | 2523 MiB | 可同时玩轻量游戏 |\n")
 
     md.append("## 结果\n")
     md.append("单位 tok/s，格式为「均值 ± 标准差」。\n")
@@ -336,16 +342,16 @@ def main():
         md.append("")
 
     md.append("## 怎么读这些数字\n")
-    md.append("- **decode** 决定输出流畅度，主要受显存里的专家槽数影响：槽越多命中率越高。")
+    md.append("- **decode** 决定输出流畅度，受「显存专家槽 + RAM 专家预算」共同影响，RAM 预算尤其重要。")
+    md.append("- **128K 上下文 decode** 是长 prompt 之后生成 512 token 的速度，长上下文才看这个。")
     md.append("- **prefill** 决定首字等待时间，走的是「专家流式 + CPU 分担」路径。")
-    md.append("  专家槽占的显存越多，prefill 阶段可借用的临时缓冲越少 —— "
-              "所以**档位越重 prefill 反而可能越慢**。")
     md.append("- **草稿命中** 是 DFlash2 投机解码的接受率，一般 70-90%。")
-    md.append("- 短 prompt (<1.5K token) 的 prefill 会偏低：专家冷读有约 1.6 s 固定开销摊不开。\n")
+    md.append("- 短 prompt (<1.5K token) 的 prefill 会偏低：专家冷读有约 1.6 s 固定开销摊不开。")
+    md.append("- 波动 > ±10 说明环境不干净：后台程序占提交量，或可用内存 <3 GiB。\n")
 
     md.append("## 复现\n")
     md.append("```bash")
-    md.append("python bench_suite.py            # 三档各 3 轮，约 15 分钟")
+    md.append("python bench_suite.py --tiers max mid light long --rounds 3   # 四档约 35 分钟")
     md.append("python bench_suite.py --tiers light --rounds 1   # 快速验证")
     md.append("```\n")
     md.append("脚本每档会自动 `stop → start → 测`，测试期间不要用网页聊天（会预热缓存）。\n")

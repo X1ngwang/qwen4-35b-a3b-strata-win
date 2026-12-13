@@ -13,3 +13,14 @@ proj/
 
 # 基准测试产物（截图/结果请单独提交到 results/）
 results/*.md
+
+# 对话记录与上下文交接文件（私有，勿入公开仓库）
+STRATA_QWEN4_HANDOFF.md
+STRATA_QWEN4_SESSION.md
+
+# 引擎二进制备份（本地回滚用，约 2 GB，勿入库）
+engine-backup-*/
+
+# 本地 AI 的任务文档 / 会话记录（含本机路径与操作步骤，不入云端）
+任务-编译layer-major图片补丁.md
+local-docs/

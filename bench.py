@@ -29,13 +29,14 @@ import time
 import urllib.error
 import urllib.request
 
-# All three tiers share ONE port, so a client sees a single provider.
+# All four tiers share ONE port, so a client sees a single provider.
 # Model names stay distinct per tier.
 PORT = 18086
 TIERS = {
     "max":   (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-256K-MAX"),
     "mid":   (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-256K-MID"),
     "light": (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-256K-LIGHT"),
+    "long":  (PORT, "Qwen4-35B-A3B-UD-IQ4_XS-512K-LONG"),
 }
 
 # 合成语料：重复同一段技术文本，token 数大致线性，可复现
@@ -195,7 +196,7 @@ def main():
     ap.add_argument("--tier", choices=list(TIERS), help="档位（自动映射端口和模型名）")
     ap.add_argument("--quick", action="store_true", help="只测 3.5K / 8.7K")
     ap.add_argument("--sizes", nargs="+", help="自定义 token 数，如 1000 4000 16000")
-    ap.add_argument("--gen", type=int, default=256, help="每档生成 token 数（默认 256）")
+    ap.add_argument("--gen", type=int, default=1024, help="每档生成 token 数（<1000 波动太大）")
     ap.add_argument("--out", help="输出 Markdown 文件路径")
     ap.add_argument("--timeout", type=int, default=3600, help="单次请求超时秒数")
     ap.add_argument("--cold", action="store_true",

@@ -21,7 +21,7 @@
     "--max-context",
     "262144",
     "--kv",
-    "int8",
+    "k8v4",
     "--kv-resident",
     "20480",
     "--vram-reserve-mib",
@@ -40,7 +40,7 @@
     "--ram-keep-gib",
     "3",
     "--resident-budget-gib",
-    "9",
+    "14",
     "--adapt-every",
     "12",
     "--adapt-swaps",
@@ -66,7 +66,9 @@
     "STRATA_RESIDENT_PIN": "0",
     "STRATA_PF_HC_REGION": "1",
     "STRATA_EMB_REUSE_ACCOUNT": "1",
-    "STRATA_RAM_KEEP_GIB": "3"
+    "STRATA_RAM_KEEP_GIB": "3",
+    "STRATA_UNBUFFERED_LOAD": "0",
+    "STRATA_RESIDENT_HEADROOM_GIB": "2.5"
   },
   "tokenizer": "<PACK_DIR>/tokenizer",
   "drafting": "dflash2",
@@ -86,5 +88,6 @@
     "threads": 8,
     "max_tokens": 300,
     "min_tokens": 8
-  }
+  },
+  "api_monitor": true
 }

@@ -1,4 +1,4 @@
-# Qwen4-35B-A3B on Windows · RTX 3080 10 GB · 三档预设
+# Qwen4-35B-A3B on Windows · RTX 3080 10 GB · 四档预设
 
 在 **纯 Windows**（无 WSL）上用官方 [Strata](https://github.com/Niko1221/Strata) 0.1.77 引擎跑
 `Qwen4-35B-A3B-UD-IQ4_XS`，256K 上下文 + DFlash2 投机解码。
@@ -14,26 +14,44 @@
 
 ## 实测数据
 
-硬件：RTX 3080 10 GB（sm_86）、i5-12600KF（10C/16T）、32 GB RAM、NVMe。
+硬件：RTX 3080 10 GB（sm_86）、i5-12600KF（6P+4E）、32 GB RAM、NVMe。
 
-三档 × 3 轮，每轮独立冷读，报告均值 ± 标准差（完整明细见
-[`results/bench-results.md`](results/bench-results.md)）：
+各档 × 3 轮，每轮独立冷读，**decode 每次生成 1024 token**（几百 token 波动太大，见
+[2026-12-13 优化](#2026-12-13-优化decode-提升-3050max-9390105)）。均值 ± 标准差，
+完整明细见 [`results/bench-results-k8v4.md`](results/bench-results-k8v4.md)（256K 三档同一轮测完）：
 
-| 指标 | max 全力 | mid 中速 | light 轻量 |
-|---|---:|---:|---:|
-| 推理速率（中文） | **65.1** ±12.6 | 53.8 ±7.2 | 45.8 ±7.7 |
-| 推理速率（英文） | **77.1** ±4.3 | 61.3 ±3.4 | 53.6 ±2.3 |
-| code 速率 | **101.3** ±0.9 | 74.3 ±6.0 | 67.0 ±2.1 |
-| 64K prefill | 1939 ±9 | **2525** ±4 | **2528** ±6 |
-| 128K prefill | 1911 ±15 | **2531** ±1 | **2514** ±12 |
+| 指标 | max 极限（256K） | mid 日常主力（256K） | light 轻量（256K） | long（512K，每项 1 轮） |
+|---|---:|---:|---:|---:|
+| 推理速率（中文） | **125.2** ±7.3 | 116.6 ±3.7 | 89.3 ±4.2 | 92.4 |
+| 推理速率（英文） | **115.9** ±1.5 | 106.2 ±2.2 | 84.0 ±0.8 | 86.7 |
+| code 速率 | **139.6** ±6.7 | 130.0 ±6.4 | 97.8 ±2.4 | 100.6 |
+| 128K 上下文 decode | **98.4** ±1.5 | 89.4 ±2.6 | 73.0 ±1.0 | 77.9 |
+| 64K prefill | **2398** ±4 | 2341 ±6 | 2329 ±14 | — |
+| 128K prefill | **2368** ±1 | 2326 ±11 | 2321 ±7 | — |
+| 启动后显存空闲 | 701 MiB | 1885 MiB | 2523 MiB | **1650 MiB** |
 
-三档共用端口 18086，模型名各自独立。档位参数：
+long 档是 **512K**（yarn rope 缩放 ×2），明细见 [`results/long-512k.md`](results/long-512k.md)：
+350K 和 **505K 大海捞针都 FOUND**（505K：prefill 1394 tok/s、decode 60.3 tok/s、总耗时 363 s）。
+它比 256K 的 long 慢 18~20%（rope 缩放 + 只有 1680 槽 + 内存余量 ~3 GiB），换来 2 倍上下文。
 
-| 档位 | `--vram-reserve-mib` | `--expert-cache` | 显存空闲 | 模型名 |
-|---|---:|---:|---:|---|
-| max | 384 | 2700 | ~700 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-MAX` |
-| mid | 1280 | 1900 | ~1820 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-MID` |
-| light | 2048 | 1600 | ~2530 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-LIGHT` |
+> 这组数字是 **D: 盘页面文件生效之后 + 四档统一 K8V4 KV** 测的（提交上限 39.4 → 49.6 GiB，
+> 专家预算拿满 13~14 GiB，16.25 GiB 专家全部进内存、零读盘）。
+> 各档显存 / 内存总占用见 [`各档位资源占用.md`](各档位资源占用.md)，
+> 参数全表和全部实验见 [`参数与优化方案-20261213.md`](参数与优化方案-20261213.md)。
+> 上一个版本（INT8 KV，预算 13）：max 116.5/106.9/131.6、mid 113.9/103.4/123.7；
+> 换 K8V4 后 decode 差别在噪声内（±3%），代价是 prefill 慢 3~9%，换来主机 KV 省 0.6 GiB。
+> 页面文件之前：max 93/90/105、mid 74/74/90、light 58/58/69。
+
+四档共用端口 18086，模型名各自独立。档位参数：
+
+| 档位 | `--max-context` | `--vram-reserve-mib` | `--expert-cache` | `--resident-budget-gib` | `--kv` | 启动后 / 运行中显存空闲 | 模型名 |
+|---|---:|---:|---:|---:|---|---:|---|
+| max | 262144 | 384 | 2700（实得 2680） | 13 | k8v4 | 701 / 558 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-MAX` |
+| long | **524288**（yarn ×2） | 1344 | 1680 | 14 | k8v4 | 1650 / 1291~1627 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-512K-LONG` |
+| mid | 262144 | 1280 | 1900（实得 1880） | 14 | k8v4 | 1885 / 1552 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-MID` |
+| light | 262144 | 2048 | 1600 | 14 | k8v4 | 2523 / 2314 MiB | `Qwen4-35B-A3B-UD-IQ4_XS-256K-LIGHT` |
+
+四档都**不锁页**（`STRATA_RESIDENT_PIN=0`）：预算 13 以上时锁页会把锁页内存耗尽，引擎直接起不来。
 
 对照 llama.cpp（同硬件，IQ4 + Q4_1 KV）：prefill ~500、decode 40-45、上下文 128K。
 
@@ -46,44 +64,108 @@
 > 且方向不一致，属单轮测量噪声。原因是视觉用 CPU 读取器（`vision.gpu: false`），不占显存，
 > 编码进程只在有图片时才工作。代价是**多占约 1 GB 内存**，32 GB 机器上需要留意。
 
-### 有趣的发现：prefill 和 decode 方向相反
+### 选档建议（2026-12-13 最终口径）
 
-**档位越重，decode 越快，但 prefill 反而越慢。**
+| 主要用途 | 选哪档 | 为什么 |
+|---|---|---|
+| 只跑模型，榨干最后几个百分点 | **max**（256K） | 2680 槽最快（125/116/140），但运行中只剩 558 MiB 显存，浏览器都别开 |
+| **贴超长文档（>256K）** | **long**（512K） | 唯一能吃到 512K 的档；350K / 505K 大海捞针都 FOUND，代价是慢 18~20%、内存余量 ~3 GiB |
+| **日常主力**（微信 / 网盘 / 浏览器 / 视频） | **mid**（256K） | 116.6/106.2/130.0，留 1.5 GiB 显存给桌面，内存余量 ~5 GiB |
+| 挂后台 + 玩明日方舟 | **light**（256K） | 留 2.3 GiB 显存，专家池可换页（游戏要内存时系统会换出冷专家） |
 
-- decode 严格递增：max 101.3 > mid 74.3 > light 67.0（code 场景，max 快 51%）
-- prefill 反而递减：mid/light ~2525，max 只有 1939（慢 23%）
+> 全池之后显存槽数的影响是 **+7~9%**（max 2680 槽 125.2 vs mid 1880 槽 116.6）。
+> long 只有 1680 槽（512K 的 KV + rope 表吃掉了约 0.6 GiB 显存），所以它比其他档慢。
+>
+> 旧结论「档位越重 prefill 越慢」已经不成立：那是 2026-12-09 的配置（max 把 4.25 GiB 显存给了专家槽，
+> prefill 可借用的临时缓冲只剩 676 MiB，64K prefill 只有 1939）。现在 256K 三档 prefill 都在 2329~2398。
 
-原因在于两者走**不同的路径**：
+### 每轮第一题偏慢是正常的
 
-- **decode 靠显存里的专家槽** —— 槽越多命中率越高，所以 max 最快
-- **prefill 靠「专家流式 + CPU 分担」** —— max 把 4.25 GiB 显存给了专家槽，
-  prefill 阶段可借用的临时缓冲只剩 676 MiB；mid/light 分别有 1822 / 2527 MiB 空闲，
-  chunk 处理和 CPU 分担能更充分地并行
+每轮第一题是冷的（专家缓存和文件缓存都要重新热），max 尤其明显（实测第一轮 55、第二轮 70、第三轮 78）。
+**跑 agent 前先空跑一两轮**，否则第一次回复会明显偏慢。
 
-引擎日志里三档要流式读取的专家数也能印证（max 7560 个不在卡上，light 8640 个），
-但 light 留出的显存让 prefill 的并行度更高，所以反而更快。
+## 2026-12-13 优化：decode 提升 30–50%（max 93/90/105）
 
-**所以选档不是简单的「越重越好」：**
+> 这一节是**第一阶段**（页面文件之前）的记录，最终状态见本节末尾「页面文件补上之后」。
+> 最终四档数字见上面「实测数据」。
 
-| 主要用途 | 选哪档 |
+### 先看清一件事：decode 快慢不由显存决定，由「专家在 RAM 里的份数」决定
+
+引擎启动时按 **Windows 剩余提交量（commit）** 决定专家 RAM 预算（`--resident-budget-gib 9`）：
+
+```
+预算 = min(可用 RAM, 可用 commit) − 余量(4 GiB，我们用 STRATA_RESIDENT_HEADROOM_GIB=2.5) − 0.25 GiB
+```
+
+32 GB 机器上这个数很容易被砍，砍了之后没进 RAM 的专家**每个 token 都从 SSD 硬读**
+（实测一次会话读了 1.3 TB），decode 直接腰斩：
+
+| 启动时的状态 | 实际预算 | mid decode（256 token 测） |
+|---|---:|---:|
+| 切档太快（旧引擎内存还没释放） | 0.22 GiB | 12–19 |
+| 后台在放视频 | 4.75 GiB | 24–39 |
+| 干净启动 | 6.0 GiB | 30–48 |
+| 预算 7.5 GiB（第一阶段） | 7.56 GiB | 61–93 |
+| **预算 13~14 GiB（现在，全池零读盘）** | **13~14 GiB** | **116 / 106 / 130**（1024 token 测） |
+
+这也是「别人 8 GB 显存都比我快」的原因：他们 16.25 GiB 专家全在内存里，一个字节都不读盘。
+
+### 五个改动（全部进程内，不动系统设置）
+
+1. **`strata-tier.bat`**：停掉旧引擎后等提交量稳定（最多 120 s）再启动新的。
+   以前只 `ping -n 7` 等 6 秒，旧引擎的 ~15 GiB 提交还没释放，新引擎就把预算砍到 0.22 GiB。
+2. **`STRATA_UNBUFFERED_LOAD=0`**（四档）：文件层走系统文件缓存。
+   引擎默认在「缓存放不下」时改成 unbuffered 硬读；其实热专家很集中，缓存放一部分就够。
+   实测 30/36/48 → 45/53/69。
+3. **`STRATA_RESIDENT_HEADROOM_GIB=2.5`**（mid/max）：引擎自留余量 4 → 2.5 GiB，
+   预算 6.06 → 7.56 GiB。实测 45/53/69 → 61/70/93。
+4. **`--pool-affinity p-cores --host-core last`**（mid/max）：专家池只跑 5 个 P 核，
+   E 核留给看视频/桌面。英文和 code 再快 7–9%，prefill 不掉。
+5. **`STRATA_PROMPT_DIRECT=1`**（mid/max，**收益最大**）：prefill 的专家改直读，不经过文件缓存。
+   以前长 prefill 要流过 70–130 GB 专家，把 decode 正在用的热页全冲掉，
+   于是 prefill 慢、prefill 之后的 decode 也慢（max 实测第二轮直接腰斩）。
+   改完 max：decode 55/59/78 → **93/90/105**，64K prefill 2005 → **2469**。
+   前提是第 2 条（文件层本身得是 buffered，`STRATA_PROMPT_DIRECT` 才会生效）。
+   light 档没加：它的 RAM 预算最大（8.41 GiB）、文件层最小，加了没收益，prefill 反而略掉。
+
+### 页面文件补上之后（当前状态）
+
+**显存也算进 Windows 提交量。** 页面文件之前，max 把 8.7 GiB 显存给了专家槽，留给 RAM 预算的只剩 6.06 GiB
+（mid 7.56、light 8.41）—— 预算被砍，剩下的专家只能读盘。
+
+**现在 D: 盘有 10 GB 页面文件**（初值 10000 MB / 上限 16384 MB），提交上限 39.4 → **49.6 GiB**，
+四档预算都拿满：max 12.65 / long 13.73 / mid 13.92 / light 14.00 GiB 专家常驻内存，**全池零读盘**。
+
+| 配置 | mid decode（中/英/code） |
 |---|---|
-| 代码生成、长篇输出 | **max**（code 101 vs light 67） |
-| 长文档读入、检索、总结 | **mid**（prefill 和 light 持平，decode 快 11%） |
-| 挂后台 + 玩轻量游戏 | **light** |
+| 预算 9 + 锁页 PCIe 分担 | 85.7 / 81.1 / 100.3 |
+| 预算 13 不锁页（int8） | 113.9 / 103.4 / 123.7 |
+| **预算 14 不锁页（k8v4，最终）** | **116.6 / 106.2 / 130.0** |
 
-mid 在 prefill 上和 light 持平，decode 却快 11% —— 不玩游戏的话 mid 比 light 更划算。
+两个必须记住的坑：
 
-### 另一个坑：max 档需要预热
+- **锁页 + 预算 13 以上会让引擎起不来**：`verify: mapped staging allocation failed [pinned-memory-exhausted]`。
+  所以四档都是 `STRATA_RESIDENT_PIN=0`。
+- **预算 13 会留 0.3~0.7 GiB 专家在文件层**（mid 实测一次会话 13574 次 blob 读 ≈ 25 GB），
+  所以 mid/long/light 给 14，让引擎按池子大小封顶。
 
-max 档中文推理标准差 ±12.6（最低约 45，最高 72.3）。前两轮专家缓存还在预热，
-第三轮才稳定。**用 max 跑 agent 前先空跑一两轮**，否则第一轮会明显偏慢。
+要再腾提交量只能：关后台程序、清 C: 盘、或者把 D: 页面文件上限调大（**这些都要先问用户**）。
+
+### 回滚
+
+```powershell
+Copy-Item E:\stratra\profiles.bak\*.json E:\stratra\profiles\ -Force
+```
+
+`strata-tier.bat` 的等待逻辑建议留着（只会让切档慢 10–20 秒）。
 
 ## 使用
 
 ```bat
-strata-tier.bat max      :: 全力：显存全给模型
-strata-tier.bat mid      :: 中速：桌面 + 浏览器 + 向日葵远控
-strata-tier.bat light    :: 轻量：可同时玩明日方舟等轻量游戏
+strata-tier.bat max      :: 极限（256K）：显存全给模型（运行中只剩 558 MiB）
+strata-tier.bat long     :: 512K 长上下文：yarn ×2，留 1.6 GiB 显存，内存余量 ~3 GiB
+strata-tier.bat mid      :: 日常主力（256K）：桌面 + 浏览器 + 向日葵远控
+strata-tier.bat light    :: 轻量（256K）：可同时玩明日方舟等轻量游戏
 strata-tier.bat stop     :: 停止
 ```
 
@@ -92,7 +174,7 @@ strata-tier.bat stop     :: 停止
 **网页界面**：启动后浏览器打开 `http://127.0.0.1:18086/`
 **API**：`http://127.0.0.1:18086/v1`（OpenAI 兼容 `/v1/chat/completions`，也支持 Anthropic `/v1/messages`）
 
-三档共用 18086 端口，所以客户端（Harness 等）里只需要配**一个服务商**，
+四档共用 18086 端口，所以客户端（Harness 等）里只需要配**一个服务商**，
 换档后只改模型名即可。
 
 ## 视觉模块（看图）
@@ -101,7 +183,7 @@ strata-tier.bat stop     :: 停止
 > 详见 [已知问题-图片导致prefill降级.md](已知问题-图片导致prefill降级.md)。
 > 上游已确认是引擎缺口（[#7025](https://github.com/Niko1221/Strata/issues/7025)），目前无解。
 
-三档预设都启用了视觉，用 `mmproj-BF16.gguf`（902 MB）做图像编码。
+四档预设都启用了视觉，用 `mmproj-BF16.gguf`（902 MB）做图像编码。
 
 配置里需要两样 —— `vision` 段 + 引擎参数 `--vision`（缺了 `--vision` 会报
 `400 this server was started without the vision encoder`）：
@@ -175,12 +257,19 @@ Strata **不会**像 llama.cpp 那样在显存溢出时卸载 MoE 到内存、�
 
 → 所以 `--vram-reserve-mib` 必须给够，且**只在启动时生效**。想玩更重的游戏得先停模型。
 
-## 为什么 256K 而不是 512K
+## 为什么默认 256K，long 档才 512K
 
-- 256K（262144）正好是模型的训练上下文长度，无需 rope 缩放，质量比 512K 更好
-  （512K 会触发引擎警告：超出训练长度且无 rope scaling，位置编码会旋转到模型没见过的角度）
+- 256K（262144）正好是模型的训练上下文长度，无需 rope 缩放，质量最好
+  （超过它引擎会警告：超出训练长度且无 rope scaling，位置编码会旋转到模型没见过的角度）
 - pinned KV 从 5.16 GiB 降到约 2.6 GiB，省下的内存给 `--resident-budget-gib`（6.64 → 9 GiB），
-  专家命中率上升 → **decode 从 37.6 提到 112.6 tok/s**
+  专家命中率上升 → decode 从 37.6 提到 112.6 tok/s
+  （这是 2026-12-09 旧配置的实测；现在 256K + K8V4 的 decode 是 125/116/140，
+  K8V4 比 int8 再省 0.6 GiB 主机 KV，质量 KL 只差 0.003）
+- **long 档开了 512K**：`--max-context 524288 --rope-scaling yarn --rope-scale 2`。
+  官方 `DETAILS.md` 说 rope 缩放是实验性的，训练范围内开了就是「a slightly different model」，
+  官方 needle 测试 yarn factor 2 在 512K 位置能找到针；我们实测 350K / 505K 都 FOUND。
+  代价：锁页 KV 1.99 → 3.98 GiB、显存多吃 ~0.6 GiB（rope 表 + KV 缓冲）、decode 慢 18~20%。
+  超过 262144 必须配 `--rope-scaling`，显式写 `--rope-scaling none` 会被引擎拒绝。
 
 ## 关键结论（省得后人重复踩）
 
@@ -219,10 +308,21 @@ profile 里写 `"drafting": "dflash2"` + `"dflash2": {...}` 段，server.py 自�
 ## 目录结构
 
 ```
-profiles/run-q4-256k-{max,mid,light}.json   三档引擎配置
-strata-tier.bat                              档位切换器
-launch-{max,mid,light,stop}.bat              桌面入口
-icons/{max,mid,light}.ico                    桌面图标
+profiles/run-q4-256k-{max,mid,light}.json      三档 256K 引擎配置
+profiles/run-q4-512k-long.json                 long 档（512K，yarn ×2）
+profiles.template/                               同上，但用占位符（configure.py 的模板）
+strata-tier.bat                                  档位切换器（会等旧引擎内存释放）
+launch-{max,mid,light,long,stop}.bat             桌面入口
+icons/{max,mid,light,stop}.ico + long-512k.ico  桌面图标（long 的由 tools/make_long_icon.ps1 生成；文件名带版本号是为了绕开 Explorer 的图标缓存）
+bench_suite.py                                   主力测速（四档 × 多轮 × 1024 token）
+bench.py                                         旧测速（单档扫上下文长度）
+tools/admin-pagefile-lockpages.ps1               管理员：D: 页面文件 + 锁页权限（页面文件已手动建好，不用跑）
+参数与优化方案-20261213.md                        四档参数全表、今天的改动、根因、明天要做的事
+各档位资源占用.md                                 各档显存 / 内存总占用（不含可卸载的 PLE 表）
+基准测试指南.md                                   怎么测、怎么读、怎么查慢的原因
+交接文档-给本地AI.md                              维护手册
+接入指南.md                                       客户端接入
+results/                                         历次测速结果（bench-results-k8v4.md 是最终四档）
 ```
 
 ## 权重准备
@@ -250,7 +350,9 @@ icons/{max,mid,light}.ico                    桌面图标
 - **HF 官方源可能返回坏文件**（shard1 SHA 变成 `9ac1d6...`），校验失败转 `.bad` 后无限重下
 - **别用 Strata 客户端的 `--tune`**：会把 32 GB RAM 吃到剩 3.8 GB，且测的是默认参数不是优化参数
 - **页面文件**：引擎警告过 Windows commit limit 偏小，长跑可能 `0xC0000409` 无提示退出。
-  建议把页面文件设为系统托管或 RAM 大小
+  C: 只剩 19 GB 所以系统托管的页面文件长不大（提交上限卡在 40 GiB）——
+  **已在 D: 盘手动加了固定页面文件**（初值 10000 MB / 上限 16384 MB，已分配 10 GB，重启生效），
+  提交上限 39.4 → 49.6 GiB。`tools/admin-pagefile-lockpages.ps1` 不用再跑。
 
 ## 致谢
 

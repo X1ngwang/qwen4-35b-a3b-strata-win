@@ -8,7 +8,10 @@
 prompt 里只要带图片，**整个 prompt** 的 prefill 速度从 ~1700–2530 tok/s 掉到 ~600–680 tok/s。
 图片本身只有几十个 token，代价却是全额的不按图片大小计。
 
-## 实测（mid 档，256K 上下文）
+## 实测（mid 档，256K 上下文，2026-12-09 旧配置）
+
+> 详细版见 `问题-图片导致prefill降级.md`。下面的数字是旧配置测的（现在 mid 的纯文本 64K prefill 是 2423），
+> 但「带图就整条关掉 layer-major」这个现象没变。
 
 | prompt | layer-major | prefill |
 |---|---:|---:|
