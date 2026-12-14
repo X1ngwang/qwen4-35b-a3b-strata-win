@@ -332,7 +332,7 @@ long 档还要看请求开始时的空闲（引擎会警告低于 1024 MiB 的�
 
 ## 10. GitHub
 
-仓库：`https://github.com/<你的账号>/qwen4-35b-a3b-strata-win`（私有）
+仓库：`https://github.com/X1ngwang/qwen4-35b-a3b-strata-win`（公开）
 
 **注意：git push 走代理经常 502**，当时是用 GitHub API 逐文件上传的。
 如果你要推送，遇到 502 就改用 API，或让用户检查代理。

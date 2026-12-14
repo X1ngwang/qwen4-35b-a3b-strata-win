@@ -179,7 +179,7 @@ strata-tier.bat stop     :: 停止
 
 ## 视觉模块（看图）
 
-> ✅ **已修复（自编译补丁）**：本仓库分发了一个打了 12 行补丁的引擎（`bin/strata.exe`），
+> ✅ **已修复（自编译补丁）**：本仓库分发了一个打了补丁的引擎（`bin/strata.exe`，3 文件 +18/−12），
 > 让「图片只在前缀缓存里」时 `layer-major` 仍然开启 —— 同一段含图历史续聊 **553.8 → 1973.8 tok/s（3.6×）**。
 > 见 [`patches/`](patches/) 与 [`BUILD-ENGINE.md`](BUILD-ENGINE.md)；二进制许可见
 > [`third_party/strata/NOTICE.md`](third_party/strata/NOTICE.md)。
@@ -338,6 +338,11 @@ tools/admin-pagefile-lockpages.ps1               管理员：D: 页面文件 + �
 各档位资源占用.md                                 各档显存 / 内存总占用（不含可卸载的 PLE 表）
 基准测试指南.md                                   怎么测、怎么读、怎么查慢的原因
 交接文档-给本地AI.md                              维护手册
+bin/strata.exe                                   自编译引擎（0.1.75.2 / q4_lite / sm_86，含 layer-major 图片补丁）
+bin/{SHA256SUMS.txt,BUILD.json}                   校验和与构建元数据
+patches/                                         补丁与说明（3 文件 +18/-12）
+BUILD-ENGINE.md                                  自己编译引擎：工具链、三个坑、替换与回滚
+third_party/strata/{LICENSE,NOTICE.md}            上游 MIT 许可全文与非官方构建声明
 接入指南.md                                       客户端接入
 results/                                         历次测速结果（bench-results-k8v4.md 是最终四档）
 ```
