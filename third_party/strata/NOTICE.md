@@ -30,3 +30,6 @@
 - 本仓库与 Strata 项目作者**无隶属或背书关系**，二进制仅供个人部署与本仓库文档配套使用。
 - 若上游认为本分发方式不妥，请开 issue，作者会移除二进制、仅保留补丁与构建说明。
 - SHA256 见 `bin/SHA256SUMS.txt`，构建元数据见 `bin/BUILD.json`。
+- 二进制里留有 7 条 nvcc 记录的源文件路径（`D:/strata-build/src/strata-src/engine/src/...`），
+  是 CUDA 编译器的正常产物，**不含用户名或其他个人信息**；介意的话请按 `BUILD-ENGINE.md`
+  在自己的目录下重编（约 46 分钟）。
