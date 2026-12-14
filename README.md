@@ -279,6 +279,17 @@ Strata **不会**像 llama.cpp 那样在显存溢出时卸载 MoE 到内存、�
 
 ## 关键结论（省得后人重复踩）
 
+### 推送到 GitHub：本机有三条路，行为不一样
+
+| 情况 | 现象 | 做法 |
+|---|---|---|
+| 只有 Clash（127.0.0.1:10999 系统代理） | 好的时候能推，节点抖动就 `CONNECT tunnel failed, response 502` | 重试几次；`git -c http.version=HTTP/1.1 push` |
+| 开了 Watt Toolkit（GitHub 加速） | DNS 指向 `127.0.0.1`，它用自签 CA 反代 → `schannel: CRYPT_E_NO_REVOCATION_CHECK` / OpenSSL `unable to get local issuer` | `GIT_SSL_NO_VERIFY=true git push`（此时**不要把** HTTP(S)_PROXY 指向 Clash，两条一起开会互相打） |
+| 什么都不开 | `Failed to connect to github.com:443` | 直连不通，属于预期 |
+
+Watt Toolkit 那条要点：它拦在本地 443，证书不是 GitHub 真证书，git 的证书校验必然失败；
+`http.schannelCheckRevoke=false` 不够，得整个关掉校验。只对这台机器的 GitHub 推送用它。
+
 ### 官方引擎已内建项目的大部分补丁
 
 项目靠 4 个自编译补丁。用 `grep -a -c "VAR" strata.exe` 逐个核对官方 0.1.77：
