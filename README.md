@@ -375,5 +375,9 @@ results/                                         历次测速结果（bench-resu
 
 - [Strata](https://github.com/Niko1221/Strata) 引擎
 - [Unsloth](https://huggingface.co/unsloth) 的 UD-IQ4_XS 量化
+- [Sisyphbaous-DT-Project/qwen4-35b-a3b-8gb-vram-512k-146toks](https://github.com/Sisyphbaous-DT-Project/qwen4-35b-a3b-8gb-vram-512k-146toks)
+  —— **本仓库能做到如今这些优化，离不开这个仓库的调优思路**：专家槽 / resident RAM / DFlash2 投机解码 /
+  layer-major 的取舍，以及 `patches/qwen4-layer-major-cached-image-tail.patch` 的原始版本都出自这里。
+  **如果你觉得这套调优方案好用，请去给原作者点个 star。**
 - [Sisyphbaous-DT-Project/qwen4-35b-a3b-strata-4070laptop](https://github.com/Sisyphbaous-DT-Project/qwen4-35b-a3b-strata-4070laptop)
   的热谱 profile 与调优思路
