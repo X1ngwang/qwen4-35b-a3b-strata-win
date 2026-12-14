@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-本仓库的 `bin/` 目录分发的是 Strata 引擎的编译产物，其源代码版权归
-Niko1221 and the Strata contributors 所有，同样以 MIT 许可发布 —— 全文见
-`third_party/strata/LICENSE`，构建与改动说明见 `third_party/strata/NOTICE.md`。
