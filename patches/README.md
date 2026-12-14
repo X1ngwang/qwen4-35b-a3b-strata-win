@@ -53,12 +53,40 @@ prompt 5719 token（48 复用 + 5671 实读）：
 
 纯文本无退化：64K prefill 2330 tok/s、128K 2407 tok/s。
 
-## 已知盲区
+## 已知限制：KV cache 未命中时补丁无效（当前无解）
 
-**前缀缓存丢失时补丁无效**：整段重读（`prompt N tokens = 0 reused + N read`）时图片落在实读区间，
-仍会关掉 layer-major。日志实测有一次 84.8K 全量重读 = 583 tok/s / 145 秒。
-去治根因要看服务端会话缓存（`--conversation-cache-mib`，默认按空闲内存只有 1 GiB，
-147K 会话的快照要 1.4–2.1 GiB，会 `skip parking`）。
+补丁的判断依据是「本次实读区间 `[pos0, pos0+n)` 有没有图」，所以**它只在图片位于前缀缓存里时生效**。
+
+KV cache 未命中时 `pos0 = 0`，整段 prompt 重读，图片 token 必然落在实读区间内 → `has_img = true`
+→ `layer-major` 仍整条关闭。**这是补丁的边界，不是 bug**：引擎的 layer-major 批次结构装不下
+图片嵌入的形状，只能整条关。
+
+触发场景（任一）：
+
+- 引擎重启 / 冷加载
+- 切换聊天窗口、KV 被覆盖（会话没被 park；`--conversation-cache-mib` 默认按空闲内存只给 1 GiB，
+  147K 会话快照要 1.4–2.1 GiB，日志里会写 `conversation cache: skip parking`）
+- 客户端改写历史（编辑消息 / 重新生成 / 换分支）→ 前缀对不上
+- 上下文被截断、checkpoint 全丢
+
+实测（RTX 3080 / mid 档，同一段 84.8K 含图历史）：
+
+| 状态 | 日志 | prefill |
+|---|---|---:|
+| KV 命中（图在缓存前缀里） | `layer-major (layers 0..40): ...` | **1973.8 tok/s** |
+| KV 未命中（整段重读、图在实读区间） | `layer-major off for this prompt: an image prompt` | **582.8 tok/s**（145 秒读完） |
+
+582.8 就是这张卡「没有 layer-major」时的正常 prefill 水平（500–600）。decode 不受影响，只在读入阶段慢。
+
+缓解手段（都不能根治）：
+
+1. 加大 `--conversation-cache-mib` 让会话能 park，避免整段重读
+2. 当前轮发图、之后把历史里的旧图换成文字描述（官方建议；替换那一次仍会 miss）
+3. 客户端把旧上下文压成纯文本摘要（图片不再出现在 prompt 里，问题自然消失）
+4. 批处理场景一次加载到底，不中途重启/换窗口
+
+要根治需要改引擎：让 layer-major 的批次结构容纳图片嵌入行（图片行单独走 chunk-major、
+其余位置继续 layer-major）。本补丁没有触及这部分。
 
 ## 上游
 
