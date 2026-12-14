@@ -11,8 +11,8 @@ proj/
 # WorkBuddy 工作区数据
 .workbuddy/
 
-# 基准测试产物（截图/结果请单独提交到 results/）
-results/*.md
+# 基准测试产物：bench-results-*.md / long-*.md 正常入库，_ 开头的临时跑分忽略
+results/_*.md
 
 # 对话记录与上下文交接文件（私有，勿入公开仓库）
 STRATA_QWEN4_HANDOFF.md
@@ -24,3 +24,7 @@ engine-backup-*/
 # 本地 AI 的任务文档 / 会话记录（含本机路径与操作步骤，不入云端）
 任务-编译layer-major图片补丁.md
 local-docs/
+
+# Python 缓存
+__pycache__/
+*.pyc
