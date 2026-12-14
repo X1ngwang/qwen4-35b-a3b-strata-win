@@ -179,9 +179,12 @@ strata-tier.bat stop     :: 停止
 
 ## 视觉模块（看图）
 
-> ⚠️ **已知问题**：prompt 含图片会让**整个 prefill** 降级 2.5–3 倍（`layer-major` 被硬编码关闭）。
-> 详见 [已知问题-图片导致prefill降级.md](已知问题-图片导致prefill降级.md)。
-> 上游已确认是引擎缺口（[#7025](https://github.com/Niko1221/Strata/issues/7025)），目前无解。
+> ✅ **已修复（自编译补丁）**：本仓库分发了一个打了 12 行补丁的引擎（`bin/strata.exe`），
+> 让「图片只在前缀缓存里」时 `layer-major` 仍然开启 —— 同一段含图历史续聊 **553.8 → 1973.8 tok/s（3.6×）**。
+> 见 [`patches/`](patches/) 与 [`BUILD-ENGINE.md`](BUILD-ENGINE.md)；二进制许可见
+> [`third_party/strata/NOTICE.md`](third_party/strata/NOTICE.md)。
+> 原始问题分析仍保留：[已知问题-图片导致prefill降级.md](已知问题-图片导致prefill降级.md)
+> （上游确认是引擎缺口：[#7025](https://github.com/Niko1221/Strata/issues/7025)）。
 
 四档预设都启用了视觉，用 `mmproj-BF16.gguf`（902 MB）做图像编码。
 
@@ -212,6 +215,9 @@ ready: http://127.0.0.1:18086/v1  (... context 262144 tokens, images on)
 想用 GPU 编码（更快但占约 1 GB 显存），改成 `"gpu": true` 并相应加大 `--vram-reserve-mib`。
 
 ### ⚠️ 警告：prompt 里有图片会让整个 prefill 降级 2.7 倍
+
+> 打上本仓库的 `patches/` 后，这个降级只在**图片落在本次实读区间**时发生
+> （前缀缓存命中、图在 `pos0` 之前时不再降级）。下面是无补丁时的原始现象，供对照。
 
 **图片本身只有几十个 token，但它会让整个 prompt 关掉 `layer-major` 加速路径。**
 
